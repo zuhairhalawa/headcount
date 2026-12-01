@@ -144,9 +144,6 @@ func getMeter(path string) *meter {
 }
 
 func openMeter(path string, day int64) *meter {
-	if day < 0 || day > maxDay {
-		panic("headcount: day out of range")
-	}
 	i := dirIndex(path)
 	if dir[i] == nil {
 		dir[i] = map[string]*meter{}
@@ -393,22 +390,22 @@ func (m *meter) bumpLabel(label string) {
 //	sum(day.resting) == users
 //	sum(day.calls)   == calls
 //
-// Every check that can refuse the call runs before the first write, so
-// a refused call changes nothing.
-func (m *meter) record(user address, day int64, label string) {
-	if day > maxDay {
-		panic("headcount: day out of range")
-	}
+// record never panics on something the calling realm cannot control,
+// because a panic here would abort that realm's own transaction. A
+// meter whose counters are full stops counting, and a label beyond the
+// limit is dropped while the call itself is still counted. It reports
+// whether the label was dropped.
+func (m *meter) record(user address, day int64, label string) (labelDropped bool) {
 	if day < m.curDay {
 		day = m.curDay // block time does not go back; never rewrite the past
 	}
+	if day > maxDay || m.calls >= maxCalls || m.users >= maxPeople {
+		return false // full: unreachable in practice, and harmless if reached
+	}
 	if label != "" {
 		if _, at := m.labelCalls(label); at < 0 && m.labelCount() >= maxLabels {
-			panic("headcount: a realm can use at most " + strconv.Itoa(maxLabels) + " labels")
+			label, labelDropped = "", true
 		}
-	}
-	if m.calls >= maxCalls || m.users >= maxPeople {
-		panic("headcount: counter full")
 	}
 	key, at := userKey(user)
 
@@ -453,6 +450,7 @@ func (m *meter) record(user address, day int64, label string) {
 	if label != "" {
 		m.bumpLabel(label)
 	}
+	return labelDropped
 }
 
 // activeBetween returns the users with a call in [from, to], exactly.

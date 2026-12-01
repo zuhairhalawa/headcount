@@ -2,6 +2,7 @@ package headcount
 
 import (
 	"strconv"
+	"strings"
 	"testing"
 
 	"gno.land/p/nt/testutils/v0"
@@ -250,18 +251,56 @@ func TestLabelsThatContainEachOther(t *testing.T) {
 	uassert.Equal(t, int64(1), pla)
 }
 
+// A 13th label must not fail the caller's transaction: the call is
+// counted and only the label is dropped.
 func TestLabelLimit(t *testing.T) {
 	m := newMeter()
 	names := []string{"a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8", "a9", "b1", "b2", "b3"}
 	for _, n := range names {
-		m.record(alice, 100, n)
+		uassert.False(t, m.record(alice, 100, n))
 	}
-	m.record(alice, 100, "a1") // an existing label still works at the limit
+	uassert.False(t, m.record(alice, 100, "a1"), "an existing label still works at the limit")
 
-	mustPanic(t, "a 13th label", func() { m.record(alice, 100, "one-too-many") })
+	uassert.True(t, m.record(alice, 100, "one-too-many"), "the 13th label is reported as dropped")
 	uassert.Equal(t, 12, m.labelCount())
-	uassert.Equal(t, int64(13), m.calls, "the refused call must not be counted")
-	uassert.Equal(t, int64(13), m.day(100).calls)
+	dropped, at := m.labelCalls("one-too-many")
+	uassert.Equal(t, int64(0), dropped)
+	uassert.Equal(t, -1, at)
+	uassert.Equal(t, int64(14), m.calls, "the call itself is counted")
+	uassert.Equal(t, int64(14), m.day(100).calls)
+}
+
+// A full meter stops counting instead of failing its host.
+func TestFullMeterStopsQuietly(t *testing.T) {
+	m := newMeter()
+	m.record(alice, 100, "")
+	m.calls = maxCalls
+	m.record(bob, 100, "x")
+	uassert.Equal(t, int64(maxCalls), m.calls)
+	uassert.Equal(t, int64(1), m.users)
+	uassert.Equal(t, "", m.labels)
+}
+
+func TestIsRealmPath(t *testing.T) {
+	uassert.True(t, isRealmPath("gno.land/r/alice/dice"))
+	uassert.True(t, isRealmPath("example.org/r/x"))
+	uassert.False(t, isRealmPath("gno.land/p/alice/lib"))
+	uassert.False(t, isRealmPath("gno.land/e/g1abc/run"))
+	uassert.False(t, isRealmPath(""))
+	uassert.False(t, isRealmPath("/r/x"))
+}
+
+func TestPlainPage(t *testing.T) {
+	m := newMeter()
+	m.record(alice, today(), "")
+	page := Render(strings.TrimPrefix(m.path, "gno.land/"))
+	uassert.True(t, strings.Contains(page, "| People | 1 |"), page)
+	uassert.True(t, strings.Contains(page, "| Here today | 1 |"), page)
+
+	missing := Render("r/alice/<script>")
+	uassert.True(t, strings.HasPrefix(missing, "# Not counted"))
+	uassert.False(t, strings.Contains(missing, "<script>"), "a typed path is never echoed")
+	uassert.True(t, strings.Contains(Render(""), "headcount.Hit(cross(cur))"))
 }
 
 func TestValidLabel(t *testing.T) {

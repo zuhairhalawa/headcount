@@ -28,7 +28,7 @@ func Render(path string) string {
 			"**How many real people use a realm, counted on chain.**\n\n" +
 			"[Open the board](" + board + ") to see every counted realm with charts. " +
 			"This page belongs to the realm that does the counting.\n\n" +
-			"Counting " + strconv.Itoa(realms) + " realms.\n\n" +
+			"Realms counted so far: " + strconv.Itoa(realms) + ".\n\n" +
 			"## Add it to a realm\n\n" +
 			"```go\nimport \"" + self + "\"\n\nfunc Play(cur realm) {\n\theadcount.Hit(cross(cur))\n\t// your code\n}\n```\n\n" +
 			"The realm is named by the VM and the person is the wallet that signed the transaction. " +
