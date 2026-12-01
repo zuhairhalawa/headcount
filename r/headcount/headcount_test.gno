@@ -1,6 +1,7 @@
 package headcount
 
 import (
+	"strconv"
 	"testing"
 
 	"gno.land/p/nt/testutils/v0"
@@ -17,8 +18,12 @@ var (
 	carol = testutils.TestAddress("carol")
 )
 
+var testMeters int
+
+// newMeter opens a meter under a path no other test uses.
 func newMeter() *meter {
-	return &meter{path: "gno.land/r/test/x", firstDay: 100, users: newTree(), days: newTree()}
+	testMeters++
+	return openMeter("gno.land/r/test/m"+strconv.Itoa(testMeters), 100)
 }
 
 func TestRecordFirstCall(t *testing.T) {
@@ -26,7 +31,7 @@ func TestRecordFirstCall(t *testing.T) {
 	m.record(alice, 100, "")
 
 	uassert.Equal(t, int64(1), m.calls)
-	uassert.Equal(t, 1, m.users.Size())
+	uassert.Equal(t, int64(1), m.users)
 	uassert.Equal(t, int64(0), m.returning)
 	d := m.day(100)
 	uassert.Equal(t, int64(1), d.calls)
@@ -41,7 +46,7 @@ func TestSameUserSameDayIsOneUser(t *testing.T) {
 		m.record(alice, 100, "")
 	}
 	uassert.Equal(t, int64(5), m.calls)
-	uassert.Equal(t, 1, m.users.Size())
+	uassert.Equal(t, int64(1), m.users)
 	d := m.day(100)
 	uassert.Equal(t, int64(5), d.calls)
 	uassert.Equal(t, int64(1), d.active, "five calls, one active user")
@@ -103,8 +108,9 @@ func TestInvariants(t *testing.T) {
 	}
 
 	var calls, fresh, resting int64
-	m.days.Iterate("", "", func(_ string, v any) bool {
-		d := v.(dayStat)
+	start, end := span(m.id)
+	dayStats.Iterate(start, end, func(_ string, v any) bool {
+		d := unpackDay(v.(string))
 		calls += d.calls
 		fresh += d.fresh
 		resting += d.resting
@@ -113,7 +119,7 @@ func TestInvariants(t *testing.T) {
 		}
 		return false
 	})
-	users := int64(m.users.Size())
+	users := m.users
 	uassert.Equal(t, m.calls, calls, "sum of daily calls")
 	uassert.Equal(t, users, fresh, "every user is fresh exactly once")
 	uassert.Equal(t, users, resting, "every user rests on exactly one day")
@@ -127,8 +133,9 @@ func TestLabels(t *testing.T) {
 	m.record(bob, 100, "claim")
 	m.record(bob, 100, "")
 
-	uassert.Equal(t, int64(2), m.labels.Get("play").(int64))
-	uassert.Equal(t, int64(1), m.labels.Get("claim").(int64))
+	uassert.Equal(t, int64(2), m.labelCalls("play"))
+	uassert.Equal(t, int64(1), m.labelCalls("claim"))
+	uassert.Equal(t, int64(0), m.labelCalls("never"))
 	uassert.Equal(t, int64(4), m.calls, "labelled calls are calls too")
 }
 
@@ -144,7 +151,8 @@ func TestLabelLimit(t *testing.T) {
 		if recover() == nil {
 			t.Fatalf("a 13th label must be refused")
 		}
-		uassert.Equal(t, 12, m.labels.Size())
+		uassert.Equal(t, 12, m.labels)
+		uassert.Equal(t, int64(13), m.calls, "the refused call must not be counted")
 	}()
 	m.record(alice, 100, "one-too-many")
 }
@@ -164,4 +172,50 @@ func TestDayKeySorts(t *testing.T) {
 	uassert.Equal(t, "0020789", dayKey(20789))
 	uassert.True(t, dayKey(9999) < dayKey(10000), "keys must sort like the numbers")
 	uassert.True(t, dayKey(20789) < dayKey(20790))
+}
+
+func TestPackRoundTrip(t *testing.T) {
+	cases := [][4]int64{{0, 0, 0, 0}, {20789, 20790, 2, 17}, {1, 22, 333, 4444}, {9223372036854775807, 0, 1, 0}}
+	for _, c := range cases {
+		a, b, cc, d := unpack(pack(c[0], c[1], c[2], c[3]))
+		uassert.Equal(t, c[0], a)
+		uassert.Equal(t, c[1], b)
+		uassert.Equal(t, c[2], cc)
+		uassert.Equal(t, c[3], d)
+	}
+	uassert.Equal(t, "20789.20790.2.17", pack(20789, 20790, 2, 17))
+}
+
+func TestUnpackRejectsDamage(t *testing.T) {
+	for _, bad := range []string{"", "1.2.3", "1.2.3.4.5", "1..3.4", "a.b.c.d", "1.2.3."} {
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Fatalf("unpack(%q) must panic", bad)
+				}
+			}()
+			unpack(bad)
+		}()
+	}
+}
+
+// Two realms share the trees. Their records must never mix.
+func TestMetersDoNotMix(t *testing.T) {
+	a, b := newMeter(), newMeter()
+	a.record(alice, 100, "x")
+	a.record(bob, 101, "")
+	b.record(alice, 100, "")
+
+	uassert.Equal(t, int64(2), a.users)
+	uassert.Equal(t, int64(1), b.users)
+	uassert.Equal(t, int64(2), a.activeBetween(0, 999))
+	uassert.Equal(t, int64(1), b.activeBetween(0, 999))
+	uassert.Equal(t, int64(0), b.labelCalls("x"))
+	_, bobInB := b.visitor(bob)
+	uassert.False(t, bobInB)
+
+	var rows int
+	start, end := span(a.id)
+	visitors.Iterate(start, end, func(_ string, _ any) bool { rows++; return false })
+	uassert.Equal(t, 2, rows, "span covers exactly one meter")
 }

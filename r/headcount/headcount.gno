@@ -45,13 +45,12 @@ func count(cur realm, label string) {
 	m := getMeter(path)
 	day := today()
 	if m == nil {
-		m = &meter{path: path, firstDay: day, users: newTree(), days: newTree()}
-		meters.Set(path, m)
+		m = openMeter(path, day)
 		chain.Emit("MeterOpened", "realm", path)
 	}
-	before := m.users.Size()
+	before := m.users
 	m.record(who.Address(), day, label)
-	if m.users.Size() != before {
-		chain.Emit("NewUser", "realm", path, "user", who.Address().String(), "users", strconv.Itoa(m.users.Size()))
+	if m.users != before {
+		chain.Emit("NewUser", "realm", path, "user", who.Address().String(), "users", strconv.FormatInt(m.users, 10))
 	}
 }

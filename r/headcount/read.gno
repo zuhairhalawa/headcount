@@ -29,7 +29,7 @@ func Users(path string) int64 {
 	if m == nil {
 		return 0
 	}
-	return int64(m.users.Size())
+	return m.users
 }
 
 // Returning returns the users who called the realm on two or more
@@ -61,7 +61,8 @@ func Seen(path string, user address) bool {
 	if m == nil {
 		return false
 	}
-	return m.users.Has(user.String())
+	_, ok := m.visitor(user)
+	return ok
 }
 
 // Visitor returns what Headcount knows about one user of a realm:
@@ -73,11 +74,10 @@ func Visitor(path string, user address) (first, last, days, calls int64, ok bool
 	if m == nil {
 		return 0, 0, 0, 0, false
 	}
-	raw := m.users.Get(user.String())
-	if raw == nil {
+	v, found := m.visitor(user)
+	if !found {
 		return 0, 0, 0, 0, false
 	}
-	v := raw.(visitor)
 	return v.first, v.last, v.days, v.calls, true
 }
 
@@ -110,12 +110,8 @@ func Today() int64 {
 // LabelCalls returns the calls a realm counted under a label with Tag.
 func LabelCalls(path, label string) int64 {
 	m := getMeter(path)
-	if m == nil || m.labels == nil {
+	if m == nil || !validLabel(label) {
 		return 0
 	}
-	v := m.labels.Get(label)
-	if v == nil {
-		return 0
-	}
-	return v.(int64)
+	return m.labelCalls(label)
 }
