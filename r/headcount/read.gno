@@ -1,5 +1,7 @@
 package headcount
 
+import "strings"
+
 // The functions in this file only read. Any realm can import Headcount
 // and call them, and anyone can call them with a vm/qeval query. They
 // return plain values, never pointers into Headcount's state.
@@ -11,7 +13,7 @@ func Has(path string) bool {
 
 // Realms returns how many realms Headcount is counting.
 func Realms() int {
-	return meters.Size()
+	return realms
 }
 
 // Calls returns the number of counted calls of a realm.
@@ -113,5 +115,72 @@ func LabelCalls(path, label string) int64 {
 	if m == nil || !validLabel(label) {
 		return 0
 	}
-	return m.labelCalls(label)
+	n, _ := m.labelCalls(label)
+	return n
+}
+
+// Paths returns the paths of counted realms, limit at most, skipping
+// the first offset. The order is fixed for a given set of realms but
+// has no meaning. The slice is a fresh copy.
+func Paths(offset, limit int) []string {
+	out := []string{}
+	if offset < 0 || limit <= 0 {
+		return out
+	}
+	eachMeter(func(m *meter) {
+		if offset > 0 {
+			offset--
+			return
+		}
+		if len(out) < limit {
+			out = append(out, m.path)
+		}
+	})
+	return out
+}
+
+// Person is one user of one realm, as returned by People. Days are
+// counted since the Unix epoch, UTC.
+type Person struct {
+	Address address
+	First   int64 // day of the first call
+	Last    int64 // day of the latest call
+	Days    int64 // different days with a call
+	Calls   int64
+}
+
+// People returns users of a realm, limit at most, skipping the first
+// offset, in the order they are stored. The slice is a fresh copy.
+func People(path string, offset, limit int) []Person {
+	out := []Person{}
+	m := getMeter(path)
+	if m == nil || offset < 0 || limit <= 0 {
+		return out
+	}
+	m.eachVisitor(func(addr string, v visitor) bool {
+		if offset > 0 {
+			offset--
+			return false
+		}
+		out = append(out, Person{Address: address(addr), First: v.first, Last: v.last, Days: v.days, Calls: v.calls})
+		return len(out) == limit
+	})
+	return out
+}
+
+// Labels returns the labels a realm has used with Tag, in the order
+// they were first used.
+func Labels(path string) []string {
+	out := []string{}
+	m := getMeter(path)
+	if m == nil {
+		return out
+	}
+	rest := m.labels
+	for rest != "" {
+		end := strings.IndexByte(rest, '\n')
+		out = append(out, rest[:strings.IndexByte(rest, '=')])
+		rest = rest[end+1:]
+	}
+	return out
 }

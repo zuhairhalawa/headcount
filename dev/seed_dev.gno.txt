@@ -1,0 +1,42 @@
+package headcount
+
+import (
+	"strconv"
+
+	"gno.land/p/nt/testutils/v0"
+)
+
+// LOCAL ONLY. Never deployed. Fills two realms with a made-up history.
+func SeedDev(cur realm) {
+	now := today()
+	m := getMeter("gno.land/r/demo/well")
+	if m == nil {
+		m = openMeter("gno.land/r/demo/well", now-29)
+	}
+	days := []int{2, 3, 3, 5, 4, 2, 1, 4, 6, 7, 5, 6, 3, 2, 6, 8, 9, 7, 8, 5, 4, 7, 9, 11, 10, 12, 8, 6, 9, 9}
+	next := 0
+	for i, n := range days {
+		day := now - 29 + int64(i)
+		for k := 0; k < n; k++ {
+			var who int
+			if k < 2 && next < 64 || next < 3 {
+				who = next
+				next++
+			} else {
+				who = (i*7 + k*13) % next
+			}
+			label := "toss"
+			if k%3 == 0 {
+				label = "peek"
+			}
+			m.record(testutils.TestAddress("u"+strconv.Itoa(who)), day, label)
+		}
+	}
+	big := openMeter("gno.land/r/demo/arena", now-9)
+	for i := 0; i < 400; i++ {
+		big.record(testutils.TestAddress("b"+strconv.Itoa(i)), now-9+int64(i%10), "")
+		if i%3 == 0 {
+			big.record(testutils.TestAddress("b"+strconv.Itoa(i)), now-int64(i%4), "")
+		}
+	}
+}

@@ -10,20 +10,29 @@ import (
 
 // The tests drive meter.record directly with chosen days, because the
 // day is the one input a test cannot set through Hit. Hit itself, with
-// real call chains, is covered by the filetests in ./filetests.
+// real call chains, is covered by the z_*_filetest.gno files.
 
 var (
 	alice = testutils.TestAddress("alice")
 	bob   = testutils.TestAddress("bob")
 	carol = testutils.TestAddress("carol")
-)
 
-var testMeters int
+	testMeters int
+)
 
 // newMeter opens a meter under a path no other test uses.
 func newMeter() *meter {
 	testMeters++
 	return openMeter("gno.land/r/test/m"+strconv.Itoa(testMeters), 100)
+}
+
+func mustPanic(t *testing.T, what string, fn func()) {
+	defer func() {
+		if recover() == nil {
+			t.Fatalf("%s must panic", what)
+		}
+	}()
+	fn()
 }
 
 func TestRecordFirstCall(t *testing.T) {
@@ -63,6 +72,12 @@ func TestReturningCountsOncePerUser(t *testing.T) {
 	uassert.Equal(t, int64(1), m.returning, "alice returned, bob did not")
 	uassert.Equal(t, int64(2), m.day(102).active)
 	uassert.Equal(t, int64(1), m.day(102).fresh)
+	v, ok := m.visitor(alice)
+	uassert.True(t, ok)
+	uassert.Equal(t, int64(100), v.first)
+	uassert.Equal(t, int64(102), v.last)
+	uassert.Equal(t, int64(3), v.days)
+	uassert.Equal(t, int64(3), v.calls)
 }
 
 func TestRestingMovesWithTheUser(t *testing.T) {
@@ -89,6 +104,7 @@ func TestActiveWindowIsExact(t *testing.T) {
 	uassert.Equal(t, int64(1), m.activeBetween(120, 120))
 	uassert.Equal(t, int64(0), m.activeBetween(121, 130))
 	uassert.Equal(t, int64(3), m.activeBetween(0, 999), "window wider than history")
+	uassert.Equal(t, int64(0), m.activeBetween(120, 100), "empty window")
 }
 
 // The read side trusts three sums. Check them after a mixed history.
@@ -108,22 +124,96 @@ func TestInvariants(t *testing.T) {
 	}
 
 	var calls, fresh, resting int64
-	start, end := span(m.id)
-	dayStats.Iterate(start, end, func(_ string, v any) bool {
-		d := unpackDay(v.(string))
+	for day := m.firstDay; day <= m.curDay; day++ {
+		d := m.day(day)
 		calls += d.calls
 		fresh += d.fresh
 		resting += d.resting
-		if d.active > int64(len(people)) || d.resting < 0 {
-			t.Fatalf("impossible day record: %d active, %d resting", d.active, d.resting)
+		if d.active > int64(len(people)) {
+			t.Fatalf("impossible day record: %d active", d.active)
 		}
+	}
+	uassert.Equal(t, m.calls, calls, "sum of daily calls")
+	uassert.Equal(t, m.users, fresh, "every user is fresh exactly once")
+	uassert.Equal(t, m.users, resting, "every user rests on exactly one day")
+	uassert.Equal(t, m.users, m.returning, "all three came back")
+}
+
+// Days with no calls still get a record, so a day is found by position.
+func TestQuietDaysKeepTheirPlace(t *testing.T) {
+	m := newMeter()
+	m.record(alice, 100, "")
+	m.record(bob, 107, "")
+
+	uassert.Equal(t, 7*dayLen, len(m.past.days), "days 100 to 106 are closed")
+	uassert.Equal(t, int64(1), m.day(100).calls)
+	uassert.Equal(t, int64(0), m.day(103).calls)
+	uassert.Equal(t, int64(1), m.day(107).calls)
+	uassert.Equal(t, int64(0), m.day(99).calls, "before the first day")
+	uassert.Equal(t, int64(0), m.day(108).calls, "after today")
+}
+
+// Block time never goes back. If it somehow did, the call is counted on
+// the current day and history stays as it was.
+func TestAnEarlierDayIsCountedToday(t *testing.T) {
+	m := newMeter()
+	m.record(alice, 105, "")
+	before := m.past.days
+	m.record(bob, 101, "")
+
+	uassert.Equal(t, before, m.past.days)
+	uassert.Equal(t, int64(2), m.day(105).active)
+	v, _ := m.visitor(bob)
+	uassert.Equal(t, int64(105), v.first)
+}
+
+// Many users, so that shards hold several records and the binary
+// search and the sorted insert are really used.
+func TestManyUsersAreAllFound(t *testing.T) {
+	m := newMeter()
+	const n = 600
+	for i := 0; i < n; i++ {
+		m.record(testutils.TestAddress("many"+strconv.Itoa(i)), 100, "")
+	}
+	for i := 0; i < n; i += 3 {
+		m.record(testutils.TestAddress("many"+strconv.Itoa(i)), 101, "")
+	}
+	uassert.Equal(t, int64(n), m.users)
+	uassert.Equal(t, int64(n/3), m.returning)
+
+	for i := 0; i < n; i++ {
+		v, ok := m.visitor(testutils.TestAddress("many" + strconv.Itoa(i)))
+		if !ok {
+			t.Fatalf("user %d lost", i)
+		}
+		want := int64(1)
+		if i%3 == 0 {
+			want = 2
+		}
+		if v.calls != want || v.days != want {
+			t.Fatalf("user %d: %d calls on %d days, want %d", i, v.calls, v.days, want)
+		}
+	}
+	_, ok := m.visitor(testutils.TestAddress("stranger"))
+	uassert.False(t, ok)
+
+	// The walk visits everyone once, and every shard is sorted.
+	seen := 0
+	m.eachVisitor(func(addr string, _ visitor) bool {
+		seen++
 		return false
 	})
-	users := m.users
-	uassert.Equal(t, m.calls, calls, "sum of daily calls")
-	uassert.Equal(t, users, fresh, "every user is fresh exactly once")
-	uassert.Equal(t, users, resting, "every user rests on exactly one day")
-	uassert.Equal(t, users, m.returning, "all three came back")
+	uassert.Equal(t, n, seen)
+	for _, sh := range m.shards {
+		if sh == nil {
+			continue
+		}
+		for i := 1; i < len(sh.recs)/recLen; i++ {
+			if sh.recs[(i-1)*recLen:(i-1)*recLen+addrLen] >= sh.recs[i*recLen:i*recLen+addrLen] {
+				t.Fatalf("shard not sorted at %d", i)
+			}
+		}
+	}
 }
 
 func TestLabels(t *testing.T) {
@@ -133,10 +223,31 @@ func TestLabels(t *testing.T) {
 	m.record(bob, 100, "claim")
 	m.record(bob, 100, "")
 
-	uassert.Equal(t, int64(2), m.labelCalls("play"))
-	uassert.Equal(t, int64(1), m.labelCalls("claim"))
-	uassert.Equal(t, int64(0), m.labelCalls("never"))
+	play, _ := m.labelCalls("play")
+	claim, _ := m.labelCalls("claim")
+	never, at := m.labelCalls("never")
+	uassert.Equal(t, int64(2), play)
+	uassert.Equal(t, int64(1), claim)
+	uassert.Equal(t, int64(0), never)
+	uassert.Equal(t, -1, at)
+	uassert.Equal(t, "play=2\nclaim=1\n", m.labels)
 	uassert.Equal(t, int64(4), m.calls, "labelled calls are calls too")
+}
+
+// One label must not match inside another ("play" in "replay").
+func TestLabelsThatContainEachOther(t *testing.T) {
+	m := newMeter()
+	m.record(alice, 100, "replay")
+	m.record(alice, 100, "play")
+	m.record(alice, 100, "play")
+	m.record(alice, 100, "pla")
+
+	replay, _ := m.labelCalls("replay")
+	play, _ := m.labelCalls("play")
+	pla, _ := m.labelCalls("pla")
+	uassert.Equal(t, int64(1), replay)
+	uassert.Equal(t, int64(2), play)
+	uassert.Equal(t, int64(1), pla)
 }
 
 func TestLabelLimit(t *testing.T) {
@@ -147,19 +258,15 @@ func TestLabelLimit(t *testing.T) {
 	}
 	m.record(alice, 100, "a1") // an existing label still works at the limit
 
-	defer func() {
-		if recover() == nil {
-			t.Fatalf("a 13th label must be refused")
-		}
-		uassert.Equal(t, 12, m.labels)
-		uassert.Equal(t, int64(13), m.calls, "the refused call must not be counted")
-	}()
-	m.record(alice, 100, "one-too-many")
+	mustPanic(t, "a 13th label", func() { m.record(alice, 100, "one-too-many") })
+	uassert.Equal(t, 12, m.labelCount())
+	uassert.Equal(t, int64(13), m.calls, "the refused call must not be counted")
+	uassert.Equal(t, int64(13), m.day(100).calls)
 }
 
 func TestValidLabel(t *testing.T) {
 	good := []string{"a", "play", "claim-reward", "step_2", "abcdefghijklmnopqrstuvwx"}
-	bad := []string{"", "Play", "two words", "a/b", "<b>", "é", "abcdefghijklmnopqrstuvwxy", "a|b", "a\nb"}
+	bad := []string{"", "Play", "two words", "a/b", "<b>", "é", "abcdefghijklmnopqrstuvwxy", "a|b", "a\nb", "a=b"}
 	for _, s := range good {
 		uassert.True(t, validLabel(s), s)
 	}
@@ -168,38 +275,28 @@ func TestValidLabel(t *testing.T) {
 	}
 }
 
-func TestDayKeySorts(t *testing.T) {
-	uassert.Equal(t, "0020789", dayKey(20789))
-	uassert.True(t, dayKey(9999) < dayKey(10000), "keys must sort like the numbers")
-	uassert.True(t, dayKey(20789) < dayKey(20790))
-}
-
-func TestPackRoundTrip(t *testing.T) {
-	cases := [][4]int64{{0, 0, 0, 0}, {20789, 20790, 2, 17}, {1, 22, 333, 4444}, {9223372036854775807, 0, 1, 0}}
-	for _, c := range cases {
-		a, b, cc, d := unpack(pack(c[0], c[1], c[2], c[3]))
-		uassert.Equal(t, c[0], a)
-		uassert.Equal(t, c[1], b)
-		uassert.Equal(t, c[2], cc)
-		uassert.Equal(t, c[3], d)
+func TestEncDec(t *testing.T) {
+	for _, n := range []int64{0, 1, 31, 32, 20789, maxDay} {
+		uassert.Equal(t, n, dec(enc(n, 4)))
+		uassert.Equal(t, 4, len(enc(n, 4)))
 	}
-	uassert.Equal(t, "20789.20790.2.17", pack(20789, 20790, 2, 17))
+	uassert.Equal(t, int64(maxCalls), dec(enc(maxCalls, 7)))
+	uassert.True(t, enc(20789, 4) < enc(20790, 4), "encoded numbers must sort like the numbers")
+	uassert.True(t, enc(31, 4) < enc(32, 4))
 }
 
-func TestUnpackRejectsDamage(t *testing.T) {
-	for _, bad := range []string{"", "1.2.3", "1.2.3.4.5", "1..3.4", "a.b.c.d", "1.2.3."} {
-		func() {
-			defer func() {
-				if recover() == nil {
-					t.Fatalf("unpack(%q) must panic", bad)
-				}
-			}()
-			unpack(bad)
-		}()
+func TestEncRefusesWhatDoesNotFit(t *testing.T) {
+	mustPanic(t, "enc(-1)", func() { enc(-1, 4) })
+	mustPanic(t, "enc(maxDay+1)", func() { enc(maxDay+1, 4) })
+}
+
+func TestDecRejectsDamage(t *testing.T) {
+	for _, bad := range []string{"00w0", "00 0", "00A0"} {
+		mustPanic(t, "dec("+bad+")", func() { dec(bad) })
 	}
 }
 
-// Two realms share the trees. Their records must never mix.
+// Two realms must never see each other's records.
 func TestMetersDoNotMix(t *testing.T) {
 	a, b := newMeter(), newMeter()
 	a.record(alice, 100, "x")
@@ -210,12 +307,10 @@ func TestMetersDoNotMix(t *testing.T) {
 	uassert.Equal(t, int64(1), b.users)
 	uassert.Equal(t, int64(2), a.activeBetween(0, 999))
 	uassert.Equal(t, int64(1), b.activeBetween(0, 999))
-	uassert.Equal(t, int64(0), b.labelCalls("x"))
+	x, _ := b.labelCalls("x")
+	uassert.Equal(t, int64(0), x)
 	_, bobInB := b.visitor(bob)
 	uassert.False(t, bobInB)
-
-	var rows int
-	start, end := span(a.id)
-	visitors.Iterate(start, end, func(_ string, _ any) bool { rows++; return false })
-	uassert.Equal(t, 2, rows, "span covers exactly one meter")
+	uassert.True(t, getMeter(a.path) == a && getMeter(b.path) == b, "the directory finds each meter")
+	uassert.True(t, getMeter("gno.land/r/test/nobody") == nil)
 }
