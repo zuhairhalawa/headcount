@@ -51,11 +51,8 @@ func Render(_ string) string {
 	b.WriteString("```go\nheadcount.Tag(cross(cur), \"toss\")\n```\n\n")
 	b.WriteString("**" + plural(coins, "coin") + "** " + isAre(coins) + " in the well, from **" +
 		plural(people, "person") + "**. " + strconv.FormatInt(back, 10) + " came back on another day.\n\n")
-	b.WriteString("<gno-columns>\n")
-	b.WriteString("[Toss a coin](" + short + "$help&func=Toss)\n")
-	b.WriteString("<gno-columns-sep>\n")
-	b.WriteString("[See who tossed one](" + hc + "/board:" + strings.TrimPrefix(self, "gno.land/") + ")\n")
-	b.WriteString("</gno-columns>\n\n")
+	b.WriteString("<gno-button href=\"" + short + "$help&func=Toss\" label=\"Toss a coin\" />\n")
+	b.WriteString("<gno-button href=\"" + hc + "/board:" + strings.TrimPrefix(self, "gno.land/") + "\" label=\"See who tossed one\" variant=\"outline\" />\n\n")
 	b.WriteString("> [!NOTE]\n")
 	b.WriteString("> Some of the people counted here are test wallets run by the author of Headcount, so that the charts have real days to show. ")
 	b.WriteString("Toss a coin from your own wallet and you are counted like everyone else.\n")

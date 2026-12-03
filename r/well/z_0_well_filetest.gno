@@ -20,8 +20,8 @@ func main(cur realm) {
 	println("toss:", headcount.LabelCalls(path, "toss"), "peek:", headcount.LabelCalls(path, "peek"))
 	page := well.Render("")
 	println(strings.Contains(page, "**2 coins** are in the well, from **1 person**"))
-	println(strings.Contains(page, "(/r/nym-headcount001/well$help&func=Toss)"))
-	println(strings.Contains(page, "(/r/nym-headcount001/headcount/board:r/nym-headcount001/well)"))
+	println(strings.Contains(page, `href="/r/nym-headcount001/well$help&func=Toss"`))
+	println(strings.Contains(page, `href="/r/nym-headcount001/headcount/board:r/nym-headcount001/well"`))
 }
 
 // Output:

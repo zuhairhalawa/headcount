@@ -50,7 +50,7 @@ sign() {
 
 status() {
   gnokey query vm/qpkgmeta_json -data "$1" -remote "$remote" 2>/dev/null |
-    sed -n 's/.*"status":"\([a-z]*\)".*/\1/p'
+    sed -n 's/.*"status":"\([a-z]*\)".*/\1/p' || true
 }
 
 deploy() {
@@ -65,20 +65,27 @@ deploy() {
     echo "wait   $path is '$now', not sending it again" >&2
   else
     # Measure the gas first, then send with the suggested amount.
-    local est
-    est="$(sign maketx addpkg -pkgpath "$path" -pkgdir "$work/$dir" \
+    local sim est
+    sim="$(sign maketx addpkg -pkgpath "$path" -pkgdir "$work/$dir" \
       -gas-fee 1000000ugnot -gas-wanted 900000000 -max-deposit 50000000ugnot \
-      -chainid "$chainid" -remote "$remote" -simulate only 2>&1 |
-      sed -n 's/.*with 5% margin: \([0-9]*\).*/\1/p')"
+      -chainid "$chainid" -remote "$remote" -simulate only 2>&1)" || true
+    est="$(printf '%s\n' "$sim" | sed -n 's/.*with 5% margin: \([0-9]*\).*/\1/p')"
     if [ -z "$est" ]; then
-      echo "fail   $path: simulation failed; run it by hand to see why:" >&2
-      echo "       gnokey maketx addpkg -pkgpath $path -pkgdir $here/$dir -simulate only ..." >&2
+      echo "fail   $path: the simulation did not pass:" >&2
+      printf '%s\n' "$sim" | sed 's/^/       /' >&2
       exit 1
     fi
     echo "send   $path (gas $est)"
-    sign maketx addpkg -pkgpath "$path" -pkgdir "$work/$dir" \
+    local out
+    out="$(sign maketx addpkg -pkgpath "$path" -pkgdir "$work/$dir" \
       -gas-fee "$((est / 1000 + 1))ugnot" -gas-wanted "$est" -max-deposit 50000000ugnot \
-      -chainid "$chainid" -remote "$remote" | grep -E "OK!|TX HASH|STORAGE FEE" | sed 's/^/       /'
+      -chainid "$chainid" -remote "$remote" 2>&1)" || true
+    if ! printf '%s\n' "$out" | grep -q "^OK!"; then
+      echo "fail   $path: the transaction was not accepted:" >&2
+      printf '%s\n' "$out" | sed 's/^/       /' >&2
+      exit 1
+    fi
+    printf '%s\n' "$out" | grep -E "TX HASH|STORAGE FEE" | sed 's/^/       /'
   fi
   # Wait for approval: up to 30 minutes.
   for _ in $(seq 1 180); do
