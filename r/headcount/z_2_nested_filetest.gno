@@ -4,8 +4,8 @@ package front
 import (
 	"testing"
 
-	"gno.land/r/g1unc25ej2kxl7c26yqgvnxzwuwjctcjqll7nlyu/headcount"
-	"gno.land/r/g1unc25ej2kxl7c26yqgvnxzwuwjctcjqll7nlyu/well"
+	"gno.land/r/nym-headcount001/headcount"
+	"gno.land/r/nym-headcount001/well"
 )
 
 // A user calls this realm, which calls the well, which calls Headcount.
@@ -20,7 +20,7 @@ func main(cur realm) {
 	testing.SetRealm(testing.NewUserRealm(alice))
 	Wish(cross(cur))
 
-	const wellPath = "gno.land/r/g1unc25ej2kxl7c26yqgvnxzwuwjctcjqll7nlyu/well"
+	const wellPath = "gno.land/r/nym-headcount001/well"
 	println("well users:", headcount.Users(wellPath))
 	println("well saw alice:", headcount.Seen(wellPath, alice))
 	println("front counted:", headcount.Has("gno.land/r/test/front"))

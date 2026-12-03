@@ -353,3 +353,16 @@ func TestMetersDoNotMix(t *testing.T) {
 	uassert.True(t, getMeter(a.path) == a && getMeter(b.path) == b, "the directory finds each meter")
 	uassert.True(t, getMeter("gno.land/r/test/nobody") == nil)
 }
+
+// Readers can pass any text as an address. A malformed one is not
+// found; it must never panic in the caller.
+func TestMalformedAddressIsNotFound(t *testing.T) {
+	m := newMeter()
+	m.record(alice, 100, "")
+	for _, bad := range []address{"", "g1", "nope", address("g1" + strings.Repeat("b", 38)), address("x1" + alice.String()[2:])} {
+		uassert.False(t, Seen(m.path, bad), string(bad))
+		_, _, _, _, ok := Visitor(m.path, bad)
+		uassert.False(t, ok, string(bad))
+	}
+	uassert.True(t, Seen(m.path, alice))
+}

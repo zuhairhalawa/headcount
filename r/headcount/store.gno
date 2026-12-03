@@ -211,18 +211,28 @@ func dec(s string) int64 {
 // bech32 is the alphabet of the part of an address after "g1".
 const bech32 = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
 
-// userKey returns the address without its "g1" prefix and the shard it
-// belongs to.
-func userKey(user address) (key string, shardAt int) {
+// splitAddr returns the address without its "g1" prefix and the shard
+// it belongs to, or false if the text is not a gno.land address.
+func splitAddr(user address) (key string, shardAt int, ok bool) {
 	a := user.String()
 	if len(a) != addrLen+2 || a[0] != 'g' || a[1] != '1' {
-		panic("headcount: unexpected address format")
+		return "", 0, false
 	}
 	shardAt = strings.IndexByte(bech32, a[2])
 	if shardAt < 0 {
+		return "", 0, false
+	}
+	return a[2:], shardAt, true
+}
+
+// userKey is splitAddr for addresses that come from the VM, which are
+// always well formed.
+func userKey(user address) (key string, shardAt int) {
+	key, shardAt, ok := splitAddr(user)
+	if !ok {
 		panic("headcount: unexpected address format")
 	}
-	return a[2:], shardAt
+	return key, shardAt
 }
 
 // find returns the position of key in the shard, or the position where
@@ -269,8 +279,13 @@ func (sh *shard) put(i int, key string, v visitor, replace bool) {
 	sh.recs = sh.recs[:at] + packVisitor(key, v) + sh.recs[rest:]
 }
 
+// visitor looks a user up. The address may come from anyone reading,
+// so a malformed one is simply not found.
 func (m *meter) visitor(user address) (visitor, bool) {
-	key, at := userKey(user)
+	key, at, ok := splitAddr(user)
+	if !ok {
+		return visitor{}, false
+	}
 	sh := m.shards[at]
 	if sh == nil {
 		return visitor{}, false

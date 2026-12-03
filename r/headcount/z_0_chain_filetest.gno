@@ -4,7 +4,7 @@ package shop
 import (
 	"testing"
 
-	"gno.land/r/g1unc25ej2kxl7c26yqgvnxzwuwjctcjqll7nlyu/headcount"
+	"gno.land/r/nym-headcount001/headcount"
 )
 
 const self = "gno.land/r/test/shop"

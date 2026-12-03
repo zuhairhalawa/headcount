@@ -4,7 +4,7 @@ package direct
 import (
 	"testing"
 
-	"gno.land/r/g1unc25ej2kxl7c26yqgvnxzwuwjctcjqll7nlyu/headcount"
+	"gno.land/r/nym-headcount001/headcount"
 )
 
 // A wallet calling Hit directly has no realm to be counted for.

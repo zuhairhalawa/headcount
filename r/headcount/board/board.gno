@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"gno.land/p/g1unc25ej2kxl7c26yqgvnxzwuwjctcjqll7nlyu/dots"
-	"gno.land/r/g1unc25ej2kxl7c26yqgvnxzwuwjctcjqll7nlyu/headcount"
+	"gno.land/p/nym-headcount001/dots"
+	"gno.land/r/nym-headcount001/headcount"
 )
 
 // self is this realm's own path, kept so pages can link to each other.
