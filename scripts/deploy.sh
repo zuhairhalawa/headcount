@@ -80,7 +80,7 @@ deploy() {
     out="$(sign maketx addpkg -pkgpath "$path" -pkgdir "$work/$dir" \
       -gas-fee "$((est / 1000 + 1))ugnot" -gas-wanted "$est" -max-deposit 50000000ugnot \
       -chainid "$chainid" -remote "$remote" 2>&1)" || true
-    if ! printf '%s\n' "$out" | grep -q "^OK!"; then
+    if ! printf '%s\n' "$out" | grep "^OK!" >/dev/null; then
       echo "fail   $path: the transaction was not accepted:" >&2
       printf '%s\n' "$out" | sed 's/^/       /' >&2
       exit 1

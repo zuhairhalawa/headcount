@@ -1,6 +1,7 @@
 package headcount
 
 import (
+	"chain"
 	"strconv"
 	"strings"
 	"testing"
@@ -365,4 +366,39 @@ func TestMalformedAddressIsNotFound(t *testing.T) {
 		uassert.False(t, ok, string(bad))
 	}
 	uassert.True(t, Seen(m.path, alice))
+}
+
+// Test addresses from testutils share their first characters, so they
+// all land in one shard. Package addresses are hashes, like real user
+// addresses, and spread over every shard.
+func TestUsersSpreadOverShards(t *testing.T) {
+	m := newMeter()
+	const n = 400
+	addrs := make([]address, n)
+	for i := 0; i < n; i++ {
+		addrs[i] = chain.PackageAddress("gno.land/r/spread/u" + strconv.Itoa(i))
+		m.record(addrs[i], 100+int64(i/150), "") // days only move forward
+	}
+	used := 0
+	total := 0
+	for _, sh := range m.shards {
+		if sh != nil {
+			used++
+			total += len(sh.recs) / recLen
+		}
+	}
+	uassert.Equal(t, userShards, used, "400 hashed addresses fill all 32 shards")
+	uassert.Equal(t, n, total)
+	uassert.Equal(t, int64(n), m.users)
+	for i, a := range addrs {
+		v, ok := m.visitor(a)
+		if !ok || v.first != 100+int64(i/150) {
+			t.Fatalf("user %d not found or wrong: %v", i, ok)
+		}
+	}
+	seen := 0
+	m.eachVisitor(func(_ string, _ visitor) bool { seen++; return false })
+	uassert.Equal(t, n, seen)
+	people := People(m.path, 390, 50)
+	uassert.Equal(t, 10, len(people), "the last page holds the rest")
 }
