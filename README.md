@@ -13,7 +13,10 @@ A realm adds one line. Headcount counts the people who use it, and nobody can ed
 | Network | Gno.land Onyx testnet, chain ID `onyx-1` |
 | Demo video | _link added before submission_ |
 
-![The board page of a realm: one dot per person, red for people who came back on another day](docs/realm-page.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/realm-page-dark.png">
+  <img alt="The board page of a realm: one dot per person, red for people who came back on another day, and one column of dots per day" src="docs/media/realm-page.png">
+</picture>
 
 ## Why
 
@@ -42,15 +45,25 @@ headcount.Tag(cross(cur), "play")
 
 Labels are 1 to 24 characters of `a-z`, `0-9`, `-` and `_`, at most 12 per realm.
 
+## See it count you
+
+![A new wallet tosses a coin in the sample well, and the board goes from 5 people to 6](docs/media/count-yourself.gif)
+
+A brand-new wallet tosses a coin in the sample well, and the board goes from 5 people to 6. This was recorded on the live Onyx testnet: the pages, the command and its output are real. To try it yourself, open [the well](https://onyx.testnets.gno.land/r/nym-headcount001/well) and press **Toss a coin**.
+
 ## What you see
 
 The board draws every page inside gnoweb. There is no website to host and nothing to install.
+
+![The board's front page: every counted realm with its people, people who came back, active people, calls and a 30-day strip](docs/media/board.png)
 
 - **All realms**: people, people who came back, active people in the last 30 days, calls, and a 30-day strip for each realm.
 - **One realm**: one dot per person. A solid red dot is someone who came back on another day; a ring is someone who came once; a dot with a centre mark was here today. Below it, one column of dots per day for the last 30 days. Above 160 people, one dot stands for a round number of people, and the chart says so.
 - **The numbers**, each with the exact function call that returns it, so anyone can check the page against the chain.
 - **People**: every counted wallet, with first and last day, days and calls, 50 per page.
 - **Targets**: put goals in the address and see how far you are, for example [`?users=50&calls=500&active=20`](https://onyx.testnets.gno.land/r/nym-headcount001/headcount/board:r/nym-headcount001/well?users=50&calls=500&active=20).
+
+![The numbers table of a realm page: each number next to the function call that returns it](docs/media/numbers.png)
 
 The charts come from `dots`, a small package for unit charts that any realm can import. Every mark stands for one thing or a stated round number of things, so a reader can count what the chart claims. The colours are chosen to read on both the light and the dark gnoweb theme, because an SVG shown as an image cannot see the page's theme.
 
@@ -177,7 +190,7 @@ You need macOS or Linux, `git`, `curl` and `bash`.
 
 ## About the sample data
 
-The well realm is counted by Headcount like any other realm. Some of its people are test wallets run by the author, created and funded by `scripts/activity.sh`, so that the charts have real days to show. The well's page says so. Toss a coin from your own wallet and you are counted like everyone else. No other realm is touched by that script.
+The well realm is counted by Headcount like any other realm. Most of its people are test wallets run by the author, so that the charts have real days to show: the wallets that `scripts/activity.sh` creates and funds, and the one that tosses a coin in the recording above. The well's page says so. Toss a coin from your own wallet and you are counted like everyone else. No other realm is touched by that script.
 
 ## Credits and license
 
