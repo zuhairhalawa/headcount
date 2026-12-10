@@ -1,6 +1,7 @@
 #!/bin/bash
 # Deploys Headcount to a gno.land network: the dots package, the
-# headcount realm, its board, and the sample well realm, in that order.
+# headcount realm, its board, its badge, and the sample well realm, in
+# that order.
 # Each package must be live before the next one is sent, because on
 # Onyx a new package waits for the package-approvals oracle (gpao).
 #
@@ -100,6 +101,7 @@ deploy() {
 deploy p/dots            "gno.land/p/$ns/dots"
 deploy r/headcount       "gno.land/r/$ns/headcount"
 deploy r/headcount/board "gno.land/r/$ns/headcount/board"
+deploy r/headcount/badge "gno.land/r/$ns/headcount/badge"
 deploy r/well            "gno.land/r/$ns/well"
 
 web="${remote/rpc./}"; web="${web%:443}"

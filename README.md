@@ -8,6 +8,7 @@ A realm adds one line. Headcount counts the people who use it, and nobody can ed
 |---|---|
 | **The board** (start here) | https://onyx.testnets.gno.land/r/nym-headcount001/headcount/board |
 | Counting realm | [`gno.land/r/nym-headcount001/headcount`](https://onyx.testnets.gno.land/r/nym-headcount001/headcount) |
+| Badge for your own page | [`gno.land/r/nym-headcount001/headcount/badge`](https://onyx.testnets.gno.land/r/nym-headcount001/headcount/badge) |
 | Chart package | [`gno.land/p/nym-headcount001/dots`](https://onyx.testnets.gno.land/p/nym-headcount001/dots) |
 | Sample realm to try it | [`gno.land/r/nym-headcount001/well`](https://onyx.testnets.gno.land/r/nym-headcount001/well) |
 | Network | Gno.land Onyx testnet, chain ID `onyx-1` |
@@ -107,6 +108,22 @@ if !headcount.Seen("gno.land/r/alice/dice", user) {
 }
 ```
 
+## Show your numbers on your own page
+
+One more line, in `Render`, puts a badge on the realm's own page: one dot per person, red for the people who came back on another day. It is read from Headcount every time the page is drawn, and it links to the realm's page on the board, where every number can be checked.
+
+```go
+import "gno.land/r/nym-headcount001/headcount/badge"
+
+func Render(path string) string {
+	return "# Dice\n\n" + badge.For("gno.land/r/alice/dice") + "\n"
+}
+```
+
+<img width="493" alt="The badge of the sample well: one dot per person, red for people who came back, with the totals next to the dots" src="docs/media/badge.png">
+
+Above twenty people one dot stands for a round number of people, and the badge says how many. To see the badge of any counted realm, open [the badge realm](https://onyx.testnets.gno.land/r/nym-headcount001/headcount/badge:r/nym-headcount001/well) with its path. Like the board, the badge keeps no state and only reads.
+
 ## What it costs
 
 Measured on gno v1.8.0 and on the Onyx testnet. Storage deposit is 100 ugnot per byte.
@@ -136,6 +153,7 @@ Rolling windows such as "active in the last 30 days" are exact without storing a
 |---|---|
 | `r/nym-headcount001/headcount` | the counting realm. Kept small on purpose, because it holds the counts and cannot be changed. |
 | `r/nym-headcount001/headcount/board` | the pages and charts. It only reads, through the same public functions any realm can call, so it can be replaced without losing a count. |
+| `r/nym-headcount001/headcount/badge` | the badge a realm shows on its own page with `badge.For`. It only reads, like the board. |
 | `p/nym-headcount001/dots` | unit charts for gnoweb: `Grid`, `Columns`, `Strip`, `Image`. No state, standard library only. |
 | `r/nym-headcount001/well` | a wishing well: the smallest real use of Headcount. |
 
@@ -166,7 +184,7 @@ You need macOS or Linux, `git`, `curl` and `bash`.
    gno test ./p/... ./r/...
    ```
 
-   48 tests: unit tests, call-chain tests through real realms, and page tests that count a realm and check every board page.
+   56 tests: unit tests, call-chain tests through real realms, and page tests that count a realm and check every board page and its badge on the realm's own page.
 
 4. Run it on a local chain with a made-up history, then open http://127.0.0.1:8899/r/nym-headcount001/headcount/board:
 
@@ -186,7 +204,7 @@ You need macOS or Linux, `git`, `curl` and `bash`.
    scripts/deploy.sh YOUR_KEY YOUR_G1_ADDRESS
    ```
 
-   The script deploys the four packages in order and waits for each to be approved on Onyx.
+   The script deploys the five packages in order and waits for each to be approved on Onyx.
 
 ## About the sample data
 
@@ -194,4 +212,4 @@ The well realm is counted by Headcount like any other realm. Most of its people 
 
 ## Credits and license
 
-Built on the Gno standard library and the test helpers `p/nt/uassert` and `p/nt/testutils`. Code deployed on gno.land is published under the GNO Network General Public License, as the network terms require.
+Built on the Gno standard library and the test helpers `p/nt/uassert` and `p/nt/testutils`. Code deployed on gno.land is published under the GNO Network General Public License, as the network terms require. See [LICENSE](LICENSE).

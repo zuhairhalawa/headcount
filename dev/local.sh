@@ -23,4 +23,4 @@ cp -R "$here/p" "$here/r" "$here/gnowork.toml" "$work/"
 cp "$here/dev/seed_dev.gno.txt" "$work/r/headcount/seed_dev.gno"
 cd "$work"
 exec gnodev local -no-watch -web-listener 127.0.0.1:8899 -node-rpc-listener 127.0.0.1:26699 \
-  ./p/dots ./r/headcount ./r/headcount/board ./r/well
+  ./p/dots ./r/headcount ./r/headcount/board ./r/headcount/badge ./r/well
