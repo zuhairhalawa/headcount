@@ -11,7 +11,7 @@ A realm adds one line. Headcount counts the people who use it, and nobody can ed
 | Chart package | [`gno.land/p/nym-headcount001/dots`](https://onyx.testnets.gno.land/p/nym-headcount001/dots) |
 | Sample realm to try it | [`gno.land/r/nym-headcount001/well`](https://onyx.testnets.gno.land/r/nym-headcount001/well) |
 | Network | Gno.land Onyx testnet, chain ID `onyx-1` |
-| Demo video | _link added before submission_ |
+| Demo video | [youtu.be/RrCNr2fXJ4A](https://youtu.be/RrCNr2fXJ4A) (1 min 15 s) |
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/realm-page-dark.png">
