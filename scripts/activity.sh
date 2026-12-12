@@ -36,23 +36,39 @@ addr_of() {
   gnokey list -home "$home" 2>/dev/null | sed -n "s/.*\. $1 (local) - addr: \(g1[0-9a-z]*\).*/\1/p"
 }
 
+# True only when the chain answers that the wallet holds nothing. If the
+# question itself fails, the answer is "not known", and nothing is sent.
+is_empty() {
+  gnokey query "bank/balances/$1" -remote "$remote" 2>/dev/null | grep -x 'data: ""' >/dev/null
+}
+
+fund() {
+  local out
+  out="$(gnokey maketx send -to "$2" -send 3000000ugnot -gas-fee 3000ugnot -gas-wanted 3000000 \
+    -chainid "$chainid" -remote "$remote" -insecure-password-stdin "$funder" < "$pw" 2>&1)" || true
+  if printf '%s\n' "$out" | grep "^OK!" >/dev/null; then
+    echo "$3 $1 $2 (funded 3 GNOT)"
+  else
+    echo "fail   funding $1:" >&2
+    printf '%s\n' "$out" | grep -v "^Enter password" | sed 's/^/       /' >&2
+    return 1
+  fi
+}
+
 for i in $(seq 1 "$wallets"); do
   name="tester$i"
-  if [ -z "$(addr_of "$name")" ]; then
+  addr="$(addr_of "$name")"
+  if [ -z "$addr" ]; then
     # New wallet: the recovery phrase goes to a file, never to the screen.
     (cat "$pw"; cat "$pw") | gnokey add -home "$home" -insecure-password-stdin "$name" \
       > "$home/$name.mnemonic" 2>&1
     chmod 600 "$home/$name.mnemonic"
     addr="$(addr_of "$name")"
-    out="$(gnokey maketx send -to "$addr" -send 3000000ugnot -gas-fee 3000ugnot -gas-wanted 3000000 \
-      -chainid "$chainid" -remote "$remote" -insecure-password-stdin "$funder" < "$pw" 2>&1)" || true
-    if printf '%s\n' "$out" | grep "^OK!" >/dev/null; then
-      echo "new    $name $addr (funded 3 GNOT)"
-    else
-      echo "fail   funding $name:" >&2
-      printf '%s\n' "$out" | sed 's/^/       /' >&2
-      continue
-    fi
+    fund "$name" "$addr" "new   " || continue
+  elif is_empty "$addr"; then
+    # A wallet made on a day the network was down was never funded:
+    # fund it now instead of failing every day after.
+    fund "$name" "$addr" "funded" || continue
   fi
 
   # Each wallet skips about one day in five, and peeks instead of
