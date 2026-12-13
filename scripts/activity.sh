@@ -42,10 +42,27 @@ is_empty() {
   gnokey query "bank/balances/$1" -remote "$remote" 2>/dev/null | grep -x 'data: ""' >/dev/null
 }
 
+# How gnokey reports that the RPC did not answer.
+neterr="unable to call RPC|unable to send request|request timeout"
+
+# Run one gnokey transaction and print its output. When it fails because
+# the RPC did not answer, it is tried again, up to three times a minute
+# apart; an answer from the chain, even an error, is never sent twice.
+tx() {
+  local out try
+  for try in 1 2 3; do
+    out="$(gnokey "$@" < "$pw" 2>&1)" || true
+    printf '%s\n' "$out" | grep "^OK!" >/dev/null && break
+    printf '%s\n' "$out" | grep -E "$neterr" >/dev/null || break
+    if [ "$try" -lt 3 ]; then sleep 60; fi
+  done
+  printf '%s\n' "$out"
+}
+
 fund() {
   local out
-  out="$(gnokey maketx send -to "$2" -send 3000000ugnot -gas-fee 3000ugnot -gas-wanted 3000000 \
-    -chainid "$chainid" -remote "$remote" -insecure-password-stdin "$funder" < "$pw" 2>&1)" || true
+  out="$(tx maketx send -to "$2" -send 3000000ugnot -gas-fee 3000ugnot -gas-wanted 3000000 \
+    -chainid "$chainid" -remote "$remote" -insecure-password-stdin "$funder")"
   if printf '%s\n' "$out" | grep "^OK!" >/dev/null; then
     echo "$3 $1 $2 (funded 3 GNOT)"
   else
@@ -55,8 +72,18 @@ fund() {
   fi
 }
 
-for i in $(seq 1 "$wallets"); do
-  name="tester$i"
+# The public RPC has been down at the daily start time on some days.
+# Wait for it, checking every five minutes for up to three hours.
+for _ in $(seq 1 36); do
+  [ "$(curl -s -m 15 -o /dev/null -w '%{http_code}' "$remote/status")" = 200 ] && break
+  echo "wait   RPC not answering at $(date -u '+%H:%M UTC')"
+  sleep 300
+done
+
+# One wallet's turn. Returns 1 when the RPC did not answer, so that the
+# wallet gets another turn later.
+act() {
+  local i="$1" name="tester$1" addr fn out
   addr="$(addr_of "$name")"
   if [ -z "$addr" ]; then
     # New wallet: the recovery phrase goes to a file, never to the screen.
@@ -64,30 +91,48 @@ for i in $(seq 1 "$wallets"); do
       > "$home/$name.mnemonic" 2>&1
     chmod 600 "$home/$name.mnemonic"
     addr="$(addr_of "$name")"
-    fund "$name" "$addr" "new   " || continue
+    fund "$name" "$addr" "new   " || return 1
   elif is_empty "$addr"; then
     # A wallet made on a day the network was down was never funded:
     # fund it now instead of failing every day after.
-    fund "$name" "$addr" "funded" || continue
+    fund "$name" "$addr" "funded" || return 1
   fi
 
   # Each wallet skips about one day in five, and peeks instead of
   # tossing about one day in three, on a fixed pattern.
   if [ $(( (today * 7 + i * 3) % 5 )) -eq 0 ]; then
     echo "rest   $name"
-    continue
+    return 0
   fi
   fn=Toss
   [ $(( (today + i) % 3 )) -eq 0 ] && fn=Peek
   # Capture first, then look: piping gnokey straight into grep -q would
   # cut its output short and report a failure that did not happen.
-  out="$(gnokey maketx call -home "$home" -pkgpath "$well" -func "$fn" \
+  out="$(tx maketx call -home "$home" -pkgpath "$well" -func "$fn" \
     -gas-fee 20000ugnot -gas-wanted 20000000 -max-deposit 2000000ugnot \
-    -chainid "$chainid" -remote "$remote" -insecure-password-stdin "$name" < "$pw" 2>&1)" || true
+    -chainid "$chainid" -remote "$remote" -insecure-password-stdin "$name")"
   if printf '%s\n' "$out" | grep "^OK!" >/dev/null; then
     echo "$(printf '%-6s' "$fn") $name ($(printf '%s\n' "$out" | sed -n 's/^STORAGE DELTA: *//p'))"
-  else
-    echo "fail   $name $fn:" >&2
-    printf '%s\n' "$out" | grep -v "^Enter password" | sed 's/^/       /' >&2
+    return 0
+  fi
+  echo "fail   $name $fn:" >&2
+  printf '%s\n' "$out" | grep -v "^Enter password" | sed 's/^/       /' >&2
+  printf '%s\n' "$out" | grep -E "$neterr" >/dev/null && return 1
+  return 0
+}
+
+# Wallets the RPC did not answer for get another turn every ten minutes,
+# for up to an hour.
+pending="$(seq 1 "$wallets")"
+for pass in 1 2 3 4 5 6 7; do
+  left=""
+  for i in $pending; do
+    act "$i" || left="$left $i"
+  done
+  pending="$left"
+  [ -z "$pending" ] && break
+  if [ "$pass" -lt 7 ]; then
+    echo "again  in 10 minutes for tester$(printf '%s' "$pending" | sed 's/^ //; s/ /, tester/g')"
+    sleep 600
   fi
 done
